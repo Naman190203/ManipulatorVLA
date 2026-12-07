@@ -1,0 +1,32 @@
+[
+  {
+    "episode_id": "episode_00000",
+    "success": false,
+    "frame_count": 3,
+    "error": "IK could not reach waypoint [0.2, -0.12, 0.13999999999999999]: closest site error 0.0369 m exceeds tolerance 0.0150 m."
+  },
+  {
+    "episode_id": "episode_00001",
+    "success": false,
+    "frame_count": 3,
+    "error": "IK could not reach waypoint [0.2, -0.12, 0.13999999999999999]: closest site error 0.0369 m exceeds tolerance 0.0150 m."
+  },
+  {
+    "episode_id": "episode_00002",
+    "success": false,
+    "frame_count": 3,
+    "error": "IK could not reach waypoint [0.2, -0.12, 0.13999999999999999]: closest site error 0.0369 m exceeds tolerance 0.0150 m."
+  },
+  {
+    "episode_id": "episode_00003",
+    "success": false,
+    "frame_count": 3,
+    "error": "IK could not reach waypoint [0.2, -0.12, 0.13799999999999998]: closest site error 0.0370 m exceeds tolerance 0.0150 m."
+  },
+  {
+    "episode_id": "episode_00004",
+    "success": false,
+    "frame_count": 3,
+    "error": "IK could not reach waypoint [0.2, -0.12, 0.13799999999999998]: closest site error 0.0370 m exceeds tolerance 0.0150 m."
+  }
+]

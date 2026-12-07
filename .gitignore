@@ -1,0 +1,33 @@
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# MATLAB autosave files
+*.asv
+
+# Large installers, archives, ebooks, and incomplete downloads
+*.7z
+*.exe
+*.msi
+*.dmg
+*.iso
+*.djvu
+*.crdownload
+*.part
+*.tmp
+
+# Generated VLA datasets and training outputs
+vla_dataset_raw/
+vla_dataset_lerobot/
+vla_dataset_autonomous/
+autonomous_smoke*/
+smoke_test_dataset*/
+outputs/
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db

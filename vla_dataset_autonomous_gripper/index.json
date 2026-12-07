@@ -1,0 +1,8 @@
+[
+  {
+    "episode_id": "episode_00000",
+    "success": false,
+    "frame_count": 0,
+    "error": "Could not reach the pre-grasp position above red_ball."
+  }
+]

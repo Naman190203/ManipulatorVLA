@@ -1,6 +1,6 @@
 # SmolVLA simulator feedback loop
 
-This folder adds a local task dashboard and an adapter between the existing MuJoCo bridge and a SmolVLA inference endpoint. It is separate from the data recorder and does not change the existing scene, bridge, or dataset files.
+This folder provides a task dashboard and an adapter between the MuJoCo bridge and a SmolVLA inference endpoint. The policy endpoint may run locally or on a private remote server.
 
 ## Data contract
 
@@ -84,6 +84,38 @@ python smolvla_feedback\lerobot_policy_server.py --model .\outputs\smolvla_finet
 If running CPU inference, use `--device cpu`. Keep the simulator and controller windows running; reload the dashboard and start the task. To use a different model-server port, launch the controller with `--policy-url http://127.0.0.1:PORT/predict`.
 
 The inference endpoint returns `done: false` because the current exported observations contain joint state and images but no simulator object pose or completion labels available to this runtime. For automatic stopping, have the inference server or a future task evaluator return `done: true` and optionally `success: true/false`. Until then use the dashboard's Stop button after visually confirming completion.
+
+## Connect a policy server later
+
+The controller already accepts a configurable inference URL. When the fine-tuned
+checkpoint is ready, install this repository's LeRobot checkout and launch the
+inference adapter on the GPU server. Bind to `0.0.0.0` only on a trusted private
+network or behind a tunnel; the HTTP endpoint does not provide authentication.
+
+**On the GPU server:**
+
+```bash
+python -m pip install -e "/path/to/Naman_VLA/lerobot[smolvla]"
+python /path/to/Naman_VLA/smolvla_feedback/lerobot_policy_server.py \
+  --model /path/to/fine-tuned-checkpoint --device cuda --host 0.0.0.0 --port 8781
+```
+
+Check `http://SERVER_IP:8781/health` from the controller machine. Then start
+the controller with the server's reachable private address:
+
+```powershell
+python smolvla_feedback\server.py --policy-url http://SERVER_IP:8781/predict
+```
+
+If the server is reachable only through SSH, create a local tunnel on the
+controller machine (`ssh -L 8781:127.0.0.1:8781 user@SERVER_HOST`) and leave the
+controller URL at `http://127.0.0.1:8781/predict`. Keep the simulator bridge
+and dashboard/controller running on the machine that can see the MuJoCo
+simulation. When **Start control loop** is pressed, the controller resets the
+policy's action queue, forwards the two JPEG camera frames, six joint positions,
+and the exact task text to `/predict`, then sends validated absolute radian
+targets back to the bridge. The policy server's `/reset` endpoint is part of
+this adapter contract and clears queued actions between tasks.
 
 ## Files
 

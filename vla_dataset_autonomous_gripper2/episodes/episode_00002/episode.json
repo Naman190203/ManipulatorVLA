@@ -1,0 +1,60 @@
+{
+  "episode_id": "episode_00002",
+  "task_id": "place_blue_ball_on_plate",
+  "instruction": "Put the blue ball on the plate.",
+  "target_object": "blue_ball",
+  "target_receptacle": "placement_plate",
+  "object_positions": {
+    "blue_ball": [
+      0.2,
+      -0.12,
+      0.02
+    ],
+    "red_ball": [
+      0.36,
+      0.02,
+      0.02
+    ],
+    "green_ball": [
+      0.2996,
+      0.0193,
+      0.02
+    ],
+    "orange_cube": [
+      0.3597,
+      0.2592,
+      0.018
+    ],
+    "purple_cube": [
+      0.3607,
+      0.0804,
+      0.018
+    ]
+  },
+  "collection_note": "Record only after the object is placed on the plate and the task is visibly complete.",
+  "schema_version": 4,
+  "controller": "damped_least_squares_ik",
+  "grasp_mode": "assist",
+  "joint_order": [
+    "joint_1",
+    "joint_2",
+    "joint_3",
+    "joint_4",
+    "joint_5",
+    "gripper_motor_joint"
+  ],
+  "gripper_model": "Images/metal_2dof_gripper.urdf",
+  "gripper_scale": 0.8,
+  "gripper_mechanism": "single_actuated_revolute_joint_with_mirrored_revolute_jaws",
+  "gripper_motor_limits_rad": [
+    -0.41,
+    0.0
+  ],
+  "action_representation": "absolute_joint_target_rad",
+  "camera_video_fps": 10,
+  "started_at_unix": 1793428898.528885,
+  "frame_count": 0,
+  "success": false,
+  "collection_error": "Could not reach the pre-grasp position above blue_ball.",
+  "finished_at_unix": 1793428900.0713065
+}

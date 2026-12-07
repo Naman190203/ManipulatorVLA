@@ -56,6 +56,11 @@ async def policy_prediction(url: str, payload: dict[str, Any], timeout: float) -
     return await asyncio.to_thread(_post_json, url, payload, timeout)
 
 
+async def reset_policy(url: str, timeout: float) -> None:
+    """Clear stateful action queues before starting a new task."""
+    await asyncio.to_thread(_post_json, url.rsplit("/", 1)[0] + "/reset", {}, timeout)
+
+
 def validate_action(action: Any, limits: dict[str, list[float]]) -> list[float]:
     if not isinstance(action, list) or len(action) != 6:
         raise RuntimeError("Policy 'action' must be six absolute revolute-joint targets in radians.")
@@ -102,15 +107,17 @@ def model_observation(observation: dict[str, Any], task: str) -> dict[str, Any]:
 async def run_controller(runtime: Runtime, task_text: str) -> None:
     args = runtime.args
     token = os.environ.get("MUJOCO_BRIDGE_TOKEN")
-    headers = {}
     try:
+        await reset_policy(args.policy_url, args.policy_timeout)
         async with websockets.connect(args.feedback_ws, max_size=20_000_000) as feedback, \
                 websockets.connect(args.commands_ws, max_size=2_000_000) as commands:
             if token:
                 await feedback.send(json.dumps({"token": token}))
                 await commands.send(json.dumps({"token": token}))
-                await feedback.recv()
-                await commands.recv()
+                for socket in (feedback, commands):
+                    reply = json.loads(await asyncio.wait_for(socket.recv(), timeout=3.0))
+                    if reply.get("type") != "authenticated":
+                        raise RuntimeError(f"Bridge authentication failed: {reply}")
             runtime.update(state="running", message="Connected. Waiting for simulator observation.", task=task_text)
             seq = 0
             last_observation: dict[str, Any] | None = None

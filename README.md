@@ -1,5 +1,13 @@
 # Manipulator VLA project
 
+I updated the collection and policy pipeline.
+- The autonomous collector defaults to physical contact grasps and starts joint 5 at coordinate 0 with the π simulation offset. The existing task generator provides 15 distinct target pickup positions across five object tasks, with the other objects randomized as distractors. Kinematically assisted episodes are excluded from training export.
+- The exporter produces LeRobot’s observation.images.agentview, observation.images.topview, six-value observation.state, six-value absolute-radian action, and task text. It now checks frame values, video frame counts, and FPS synchronization.
+- The simulator feedback now reports its FPS. The manual recorder drains stale observations before capture and requires the video FPS to match the bridge.
+See [dataset collection and export instructions](/D:/Naman_VLA/docs/VLA_DATASET.md) and [remote SmolVLA connection instructions](/D:/Naman_VLA/smolvla_feedback/README.md). Generate a 100-task suite, run the collector with --grasp-mode physical --limit 100, then export it with tools/export_lerobot_dataset.py. For your future server, run the policy adapter on the GPU host and start the local controller with --policy-url http://SERVER_IP:8781/predict; the README also covers an SSH tunnel option.
+
+Validation: the scene XML parses, the 100-task manifest has 15 distinct pickup positions, and git diff --check passes. I could not run the MuJoCo collector or LeRobot exporter because this environment’s python.exe resolves to an unavailable Microsoft Store launcher. So physical pickup success still needs a one-episode run in your Python environment before collecting the full batch.
+
 Run the commands below from the project root.
 
 ## Project layout

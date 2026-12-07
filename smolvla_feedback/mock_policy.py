@@ -12,6 +12,11 @@ from fastapi import FastAPI, HTTPException
 app = FastAPI(title="SmolVLA Contract Mock")
 
 
+@app.post("/reset")
+async def reset():
+    return {"ok": True}
+
+
 @app.post("/predict")
 async def predict(body: dict[str, Any]):
     started = time.perf_counter()

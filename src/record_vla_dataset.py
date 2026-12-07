@@ -121,6 +121,12 @@ async def record_episode(
 
     input(f"\n{task['episode_id']}: {task['instruction']}\n"
           "Scene reset. Position the dashboard controls, then press Enter to start recording.")
+    # Discard observations buffered while the operator was positioning the arm.
+    while True:
+        try:
+            await asyncio.wait_for(feedback.recv(), timeout=0.001)
+        except asyncio.TimeoutError:
+            break
     print(f"Recording for {duration_s:.1f} seconds. Demonstrate the full task now.")
     deadline = time.monotonic() + duration_s
     frame_index = 0
@@ -135,6 +141,12 @@ async def record_episode(
             observation = json.loads(await asyncio.wait_for(feedback.recv(), timeout=3.0))
             if observation.get("type") != "observation" or observation.get("seq") == last_observation_seq:
                 continue
+            bridge_fps = observation.get("feedback_fps")
+            if not isinstance(bridge_fps, (int, float)) or abs(float(bridge_fps) - video_fps) > 1e-6:
+                raise RuntimeError(
+                    f"Recorder video FPS ({video_fps}) must match bridge feedback FPS ({bridge_fps}). "
+                    "Restart the bridge with the same --fps value or change --video-fps."
+                )
             last_observation_seq = observation["seq"]
             previous_action = save_frame(
                 episode_dir, frame_index, observation, previous_action, video_writers
@@ -196,8 +208,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("vla_dataset_raw"))
     parser.add_argument("--bridge", default="ws://127.0.0.1:8765")
     parser.add_argument("--token", default=None)
-    parser.add_argument("--duration", type=float, default=20.0)
-    parser.add_argument("--video-fps", type=float, default=10.0)
+    parser.add_argument("--duration", type=float, default=60.0)
+    parser.add_argument("--video-fps", type=int, default=10)
     args = parser.parse_args()
     if not args.tasks.is_file():
         parser.error(f"Task suite not found: {args.tasks}")

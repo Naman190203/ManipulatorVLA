@@ -1,0 +1,32 @@
+[
+  {
+    "episode_id": "episode_00000",
+    "success": false,
+    "frame_count": 0,
+    "error": "Could not reach the pre-grasp position above red_ball."
+  },
+  {
+    "episode_id": "episode_00001",
+    "success": false,
+    "frame_count": 0,
+    "error": "Could not reach the pre-grasp position above green_ball."
+  },
+  {
+    "episode_id": "episode_00002",
+    "success": false,
+    "frame_count": 0,
+    "error": "Could not reach the pre-grasp position above blue_ball."
+  },
+  {
+    "episode_id": "episode_00003",
+    "success": false,
+    "frame_count": 0,
+    "error": "Could not reach the pre-grasp position above orange_cube."
+  },
+  {
+    "episode_id": "episode_00004",
+    "success": false,
+    "frame_count": 0,
+    "error": "Could not reach the pre-grasp position above purple_cube."
+  }
+]

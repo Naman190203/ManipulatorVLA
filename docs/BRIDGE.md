@@ -86,9 +86,10 @@ joint speed. The arm joints add reflected armature and passive damping to the
 1.3-ratio position servos. The implicit-fast integrator helps the joints settle
 at requested positions.
 
-The default wrist-roll position is `joint_5 = 3.141592654` rad (180°). The
-simulator and episode resets restore that pose, and the dashboard readout
-starts at 180°.
+The default wrist-roll coordinate is `joint_5 = 0` rad. The MuJoCo joint
+reference applies a 180° physical offset, so the simulated wrist starts rotated
+by π while the dashboard and commands use zero. Simulator startup and episode
+resets restore this pose.
 Commands must have a strictly increasing `seq` on each connection. If
 commands stop for 12 seconds, the bridge eases to a hold at the measured pose.
 

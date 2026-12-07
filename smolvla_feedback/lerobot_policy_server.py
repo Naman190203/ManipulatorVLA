@@ -48,6 +48,11 @@ def build_server(model_path: str, device_name: str) -> FastAPI:
         return {"status": "ok", "model": model_path, "device": str(device),
                 "state_dim": 6, "action_dim": 6, "cameras": list(CAMERAS)}
 
+    @app.post("/reset")
+    async def reset():
+        policy.reset()
+        return {"ok": True}
+
     @app.post("/predict")
     async def predict(body: dict[str, Any]):
         start = time.perf_counter()

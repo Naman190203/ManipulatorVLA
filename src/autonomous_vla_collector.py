@@ -109,6 +109,9 @@ class AutonomousCollector:
                 )
             ], dtype=int)
             self.object_robot_pair_margins[name] = (pair_ids, self.model.pair_margin[pair_ids].copy())
+        # Match the bridge's home pose: joint_5 is measured/commanded at zero,
+        # while its MJCF reference supplies the physical half-turn offset.
+        self.data.qpos[self.qpos_addresses[4]] = 0.0
         mujoco.mj_forward(self.model, self.data)
         self.initial_qpos = self.data.qpos.copy()
         self.initial_qvel = self.data.qvel.copy()
@@ -147,12 +150,10 @@ class AutonomousCollector:
         limit_margin = 0.02  # keep commanded poses clear of the mechanical stops
         lower = limits[:, 0] + limit_margin
         upper = limits[:, 1] - limit_margin
+        # Keep all five joints available to position the grasp site. With the
+        # configured π reference, joint_5 can be needed to bring the offset
+        # gripper site back into the reachable workspace.
         movable = np.ones(len(self.joint_ids), dtype=bool)
-        if self.grasp_mode == "assist":
-            # Position-only IK does not need to spin the wrist roll joint.
-            # Leaving it free can choose a large wrist twist while the object
-            # is kinematically attached, which destabilizes cube carries.
-            movable[-1] = False
         rng = np.random.default_rng(0)
         seeds = [current_q.copy()]
         for _ in range(random_restarts):
@@ -231,8 +232,10 @@ class AutonomousCollector:
             if planned_error >= arrival_tolerance:
                 target_q, planned_error = self.solve_ik(waypoint)
             if planned_error >= arrival_tolerance:
-                print(f"IK could not plan to {waypoint.tolist()}; closest position is {planned_error:.3f} m away.")
-                return False
+                raise RuntimeError(
+                    f"IK could not reach waypoint {waypoint.tolist()}: closest site error "
+                    f"{planned_error:.4f} m exceeds tolerance {arrival_tolerance:.4f} m."
+                )
             if np.any(target_q < self.joint_limits[:, 0]) or np.any(target_q > self.joint_limits[:, 1]):
                 raise RuntimeError("IK returned a joint target outside the configured manipulator limits.")
             current_q = self.data.qpos[self.qpos_addresses].copy()
@@ -273,12 +276,11 @@ class AutonomousCollector:
                     )))
                     for index in range(self.data.ncon)
                 })
-                print(
-                    f"Move timed out with {residual:.3f} m remaining to waypoint "
-                    f"{waypoint.tolist()} (joint lag {joint_residual:.3f} rad, planned error {planned_error:.3f} m, "
-                    f"contacts {contacts[:8]})."
+                raise RuntimeError(
+                    f"Move timed out with {residual:.4f} m remaining to waypoint "
+                    f"{waypoint.tolist()} (joint lag {joint_residual:.4f} rad, "
+                    f"planned error {planned_error:.4f} m, contacts {contacts[:8]})."
                 )
-                return False
         return True
 
     def hold(self, seconds: float, gripper: float, writers: dict[str, Any], frames: Any) -> None:
@@ -320,8 +322,8 @@ class AutonomousCollector:
             # active; keep table contacts and restore original margins later.
             self.model.pair_margin[pair_ids] = -1.0
 
-    def capture(self, writers: dict[str, Any], frames: Any) -> None:
-        if self.data.time - self.last_capture < 1.0 / self.fps:
+    def capture(self, writers: dict[str, Any], frames: Any, force: bool = False) -> None:
+        if not force and self.data.time - self.last_capture < 1.0 / self.fps:
             return
         action = [float(self.data.ctrl[actuator]) for actuator in self.actuator_ids]
         for camera, writer in writers.items():
@@ -370,16 +372,23 @@ class AutonomousCollector:
             # Safe pre-grasp, descend to the object, close, lift, transport to
             # the plate, descend, then release. Each phase remains closed-loop.
             frames = (episode_dir / "frames.jsonl").open("w", encoding="utf-8")
+            # Always emit an initial sample so a failed plan still has useful
+            # state and camera videos for diagnosing the attempt. A brief
+            # settling segment gives the MP4 encoder multiple frames even when
+            # IK rejects the first waypoint.
+            self.capture(writers, frames, force=True)
+            settling_steps = max(1, round(0.2 / self.model.opt.timestep))
+            for _ in range(settling_steps):
+                mujoco.mj_step(self.model, self.data)
+                self.capture(writers, frames)
             close_value = GRIPPER_CLOSE_RAD[target_name]
-            if not self.move_to(target + (0.0, 0.0, 0.12), GRIPPER_OPEN_RAD, 6.0, writers, frames):
-                raise RuntimeError(f"Could not reach the pre-grasp position above {target_name}.")
+            self.move_to(target + (0.0, 0.0, 0.12), GRIPPER_OPEN_RAD, 6.0, writers, frames)
             # Re-read the free object's live center after the approach. The
             # grasp_site itself is the pinch reference, so its target is the
             # object center, not 35 mm above it.
             grasp_target = self.data.xpos[self.object_body[target_name]].copy()
             grasp_tolerance = 0.022 if self.grasp_mode == "assist" else 0.015
-            if not self.move_to(grasp_target, GRIPPER_OPEN_RAD, 4.0, writers, frames, grasp_tolerance):
-                raise RuntimeError(f"Could not descend to the selected object {target_name}; gripper left open.")
+            self.move_to(grasp_target, GRIPPER_OPEN_RAD, 4.0, writers, frames, grasp_tolerance)
             if self.grasp_mode == "assist":
                 object_position = self.data.xpos[self.object_body[target_name]].copy()
                 fingertip_position = self.data.site_xpos[self.site_id].copy()
@@ -394,14 +403,12 @@ class AutonomousCollector:
                         "not lifting an unattached object."
                     )
             self.hold(1.0, close_value, writers, frames)
-            if not self.move_to(target + (0.0, 0.0, 0.15), close_value, 5.0, writers, frames):
-                raise RuntimeError(f"Could not lift the selected object {target_name}.")
+            self.move_to(target + (0.0, 0.0, 0.15), close_value, 5.0, writers, frames)
             plate = self.data.xpos[self.plate_id].copy()
             placement_center = plate + (0.0, 0.0, PLATE_SURFACE_Z + OBJECT_HALF_HEIGHT[target_name] + 0.003)
             placement_site = placement_center - self.held_offset if self.grasp_mode == "assist" else placement_center
-            if not self.move_to(placement_site + (0.0, 0.0, 0.16), close_value, 7.0, writers, frames,
-                                arrival_tolerance=0.025, cartesian_path=True):
-                raise RuntimeError("Could not reach the approach point above the placement plate.")
+            self.move_to(placement_site + (0.0, 0.0, 0.16), close_value, 7.0, writers, frames,
+                         arrival_tolerance=0.025, cartesian_path=True)
             if self.grasp_mode == "assist":
                 # Assist mode already holds the object kinematically. Set its
                 # release pose on the plate so the narrow wrist can stay clear
@@ -416,8 +423,7 @@ class AutonomousCollector:
                 mujoco.mj_forward(self.model, self.data)
             else:
                 drop_site = placement_site + (0.0, 0.0, 0.05)
-                if not self.move_to(drop_site, close_value, 4.0, writers, frames, cartesian_path=True):
-                    raise RuntimeError("Could not reach the drop point above the placement plate.")
+                self.move_to(drop_site, close_value, 4.0, writers, frames, cartesian_path=True)
             if self.held_object is not None:
                 self.set_object_collision(self.held_object, enabled=True)
             self.held_object = None
@@ -447,11 +453,11 @@ def main() -> None:
     parser.add_argument("--tasks", type=Path, help="Optional task suite JSON. Without it, choose an object interactively.")
     parser.add_argument("--object", choices=tuple(OBJECT_JOINTS), help="Object to place on the plate; uses its current scene position.")
     parser.add_argument("--output", type=Path, default=Path("vla_dataset_autonomous"))
-    parser.add_argument("--fps", type=float, default=10.0)
+    parser.add_argument("--fps", type=int, default=10)
     parser.add_argument("--limit", type=int, default=1, help="Number of tasks to run; start with one.")
     parser.add_argument("--start", type=int, default=0, help="Zero-based task-suite index to start at.")
-    parser.add_argument("--grasp-mode", choices=("assist", "physical"), default="assist",
-                        help="assist is labelled kinematic assistance; physical uses only contacts.")
+    parser.add_argument("--grasp-mode", choices=("physical", "assist"), default="physical",
+                        help="physical uses contacts and is eligible for training export; assist is kinematically attached and excluded by default.")
     args = parser.parse_args()
     if args.fps <= 0 or args.limit <= 0 or args.start < 0:
         parser.error("--fps and --limit must be positive, and --start cannot be negative.")

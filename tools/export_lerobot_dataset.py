@@ -44,6 +44,13 @@ def read_episode(episode_dir: Path) -> tuple[dict[str, Any], list[dict[str, Any]
         raise ValueError(f"Expected six measured joints in the new gripper format: {episode_dir}")
     if action_sizes != {6}:
         raise ValueError(f"Expected six commanded joint targets in {episode_dir}")
+    for frame_index, frame in enumerate(frames):
+        state = np.asarray(frame["joint_position_rad"], dtype=np.float64)
+        action = np.asarray(frame["action_absolute_joint_target_rad"], dtype=np.float64)
+        if state.shape != (6,) or action.shape != (6,):
+            raise ValueError(f"Frame {frame_index} must have six state and action values: {episode_dir}")
+        if not np.isfinite(state).all() or not np.isfinite(action).all():
+            raise ValueError(f"Frame {frame_index} contains a non-finite state or action: {episode_dir}")
     return metadata, frames
 
 
@@ -52,10 +59,10 @@ def main() -> None:
     parser.add_argument("--raw", type=Path, default=Path("vla_dataset_raw"), help="Raw recorder output directory")
     parser.add_argument("--output", type=Path, default=Path("vla_dataset_lerobot"), help="New LeRobot dataset directory; must not exist")
     parser.add_argument("--repo-id", default="local/manipulator_vla", help="LeRobot dataset identifier stored in metadata")
-    parser.add_argument("--fps", type=int, default=10, help="Recorded frame rate")
+    parser.add_argument("--fps", type=int, default=None, help="Expected recorded frame rate; inferred from episode metadata when omitted")
     args = parser.parse_args()
 
-    if args.fps <= 0:
+    if args.fps is not None and args.fps <= 0:
         parser.error("--fps must be positive")
     if not args.raw.is_dir():
         parser.error(f"Raw dataset directory not found: {args.raw}")
@@ -84,6 +91,34 @@ def main() -> None:
             raise ValueError(f"Episode uses an old or unsupported action representation: {episode_dir}")
         if metadata.get("joint_order") != list(JOINT_ORDER):
             raise ValueError(f"Episode joint order does not match the URDF-derived gripper: {episode_dir}")
+        if metadata.get("grasp_mode") == "assist":
+            raise ValueError(
+                f"Kinematically assisted episode is not valid physical manipulation training data: {episode_dir}"
+            )
+        episode_fps = metadata.get("camera_video_fps")
+        if not isinstance(episode_fps, (int, float)) or not float(episode_fps).is_integer():
+            raise ValueError(f"Episode frame rate must be a positive integer: {episode_dir}")
+        if episode_fps <= 0:
+            raise ValueError(f"Episode frame rate must be positive: {episode_dir}")
+        if args.fps is None:
+            args.fps = int(episode_fps)
+        elif args.fps != int(episode_fps):
+            raise ValueError(
+                f"Requested LeRobot FPS {args.fps} does not match recorded video FPS {episode_fps}: {episode_dir}"
+            )
+        for camera in CAMERAS:
+            video_path = episode_dir / f"{camera}.mp4"
+            if not video_path.is_file():
+                raise ValueError(f"Missing {camera} video: {video_path}")
+            reader = imageio.get_reader(video_path)
+            try:
+                video_frames = reader.count_frames()
+            finally:
+                reader.close()
+            if video_frames != len(frames):
+                raise ValueError(
+                    f"{camera} video has {video_frames} frames but JSONL has {len(frames)}: {episode_dir}"
+                )
         successful_dirs.append((episode_dir, metadata, frames))
     if not successful_dirs:
         parser.error("No successful episodes found in the raw dataset")

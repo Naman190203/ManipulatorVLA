@@ -143,6 +143,9 @@ class SimulationBridge:
                 )
             self.limits.append((low, high))
 
+        # Keep joint_5's commanded/measured coordinate at zero while the
+        # MuJoCo joint reference applies its 180-degree physical offset.
+        self.data.qpos[self.qpos_addresses[4]] = 0.0
         mujoco.mj_forward(self.model, self.data)
         self.initial_qpos = self.data.qpos.copy()
         self.initial_qvel = self.data.qvel.copy()
@@ -196,6 +199,7 @@ class SimulationBridge:
             "type": "observation",
             "seq": self.latest_seq,
             "sim_time": float(self.data.time),
+            "feedback_fps": self.config.fps,
             "timestamp_unix": time.time(),
             "joint_order": list(JOINT_ORDER),
             "command_mode": "absolute_position_rad",
